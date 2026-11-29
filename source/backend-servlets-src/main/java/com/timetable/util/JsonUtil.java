@@ -2,14 +2,9 @@ package com.timetable.util;
 
 import java.util.*;
 
-/**
- * Minimal JSON support so the project needs no Gson/Jackson dependency.
- * toJson: Map / List / String / Number / Boolean / null  ->  text
- * parse : text -> LinkedHashMap / ArrayList / String / Long / Double / Boolean / null
- */
+
 public class JsonUtil {
 
-    // ------------------------------------------------------------ writing
     public static String toJson(Object obj) {
         StringBuilder sb = new StringBuilder();
         write(obj, sb);
@@ -82,7 +77,7 @@ public class JsonUtil {
         return toJson(m);
     }
 
-    // ------------------------------------------------------------ parsing
+
     public static Object parse(String json) {
         Parser p = new Parser(json);
         p.ws();
@@ -99,7 +94,6 @@ public class JsonUtil {
         return (Map<String, Object>) o;
     }
 
-    /** Backwards-compatible helper: flat object whose values are all turned into Strings. */
     public static Map<String, String> parseFlat(String json) {
         Map<String, String> out = new LinkedHashMap<>();
         if (json == null || json.trim().isEmpty()) return out;
