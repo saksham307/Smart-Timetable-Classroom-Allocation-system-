@@ -7,7 +7,6 @@ import javax.servlet.annotation.WebServlet;
 import java.util.List;
 import java.util.Map;
 
-/** /api/timeslots - the weekly grid including the fixed break / lunch rows (isBreak = true). */
 @WebServlet("/api/timeslots")
 public class TimeSlotServlet extends ApiServlet {
     @Override
