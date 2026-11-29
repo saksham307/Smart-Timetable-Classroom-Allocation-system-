@@ -7,15 +7,6 @@ import com.timetable.util.ApiServlet;
 import javax.servlet.annotation.WebServlet;
 import java.util.*;
 
-/**
- * The "OS Lab" API.
- *  POST /api/os/bankers          Banker's safety / resource-request calculator (textbook semantics by default)
- *  GET  /api/os/deadlock         wait-for graph + detected deadlocks + recent move requests
- *  POST /api/os/moves            submit a class re-allocation request (may WAIT)
- *  DELETE /api/os/moves/{id}     cancel a waiting request
- *  POST /api/os/deadlock/resolve atomically apply every move in a deadlocked cycle
- *  POST /api/os/deadlock/demo    create a ready-made circular wait
- */
 @WebServlet({"/api/os", "/api/os/*"})
 public class OsServlet extends ApiServlet {
 
@@ -52,7 +43,7 @@ public class OsServlet extends ApiServlet {
         return null;
     }
 
-    // ------------------------------------------------------------------ Banker's calculator
+   
     @SuppressWarnings("unchecked")
     private static int[] vec(Object o, String name) {
         if (!(o instanceof List)) throw new ApiException(400, "'" + name + "' must be a list of numbers.");
