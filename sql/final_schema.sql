@@ -1,4 +1,4 @@
-/*M!999999\- enable the sandbox mode */ 
+
 
 CREATE TABLE `app_meta` (
   `k` varchar(40) NOT NULL,
