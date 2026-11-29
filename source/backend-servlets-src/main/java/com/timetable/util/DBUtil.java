@@ -6,11 +6,6 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Properties;
 
-/**
- * JDBC connection factory.
- * Settings come from WEB-INF/classes/db.properties so the password can be
- * changed in a text editor without recompiling anything.
- */
 public class DBUtil {
 
     private static final Properties P = new Properties();
@@ -39,13 +34,11 @@ public class DBUtil {
 
     public static String dbName() { return P.getProperty("db.name"); }
 
-    /** Connection to the timetable database. */
     public static Connection getConnection() throws SQLException {
         return DriverManager.getConnection(server() + dbName() + "?" + PARAMS,
                 P.getProperty("db.user"), P.getProperty("db.password"));
     }
 
-    /** Connection to the MySQL server without selecting a database (used to create it on first run). */
     public static Connection getServerConnection() throws SQLException {
         return DriverManager.getConnection(server() + "?" + PARAMS,
                 P.getProperty("db.user"), P.getProperty("db.password"));
