@@ -8,20 +8,9 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
 
-/**
- * Re-allocation ("move this class to that room / period") requests.
- *
- *  - A request that can't be granted because the target cell is held by another class WAITS.
- *  - Waiting requests form a WAIT-FOR GRAPH:  class A -> class B  means "A waits for something B holds".
- *  - A cycle in that graph is a DEADLOCK (A waits for B, B waits for A ...). Nothing can ever move
- *    on its own, so we detect the cycle (Tarjan SCC) and report it instead of failing silently.
- *  - Recovery: break "hold and wait" by performing every move of the cycle ATOMICALLY in a single
- *    transaction (entries are first parked on non-allocatable break slots because MySQL checks
- *    UNIQUE keys row by row, not at commit time).
- */
 public class MoveService {
 
-    // ---------------------------------------------------------------- helpers
+    
     private static Set<Integer> facultySet(Connection c, int subjectId, int entryFaculty) throws SQLException {
         Set<Integer> s = new HashSet<>(SchedulingEngine.facultyOf(c, subjectId));
         s.add(entryFaculty);
@@ -41,7 +30,7 @@ public class MoveService {
         return "#" + e.get("id") + " " + e.get("subject") + " (" + e.get("section") + ", " + e.get("room") + " " + e.get("day") + " " + e.get("st") + ")";
     }
 
-    /** Entries currently preventing `e` from moving to (room, slot): [{id, reason}] */
+  
     private static List<Map<String, Object>> blockers(Connection c, Map<String, Object> e, int targetRoom, int targetSlot,
                                                       Set<Integer> ignore) throws SQLException {
         List<Map<String, Object>> out = new ArrayList<>();
@@ -67,17 +56,12 @@ public class MoveService {
         return out;
     }
 
-    // ---------------------------------------------------------------- submit
-    /** Developer / OS-lab entry point: queue the request and leave any deadlock visible. */
+    
     public Map<String, Object> submit(int entryId, int roomId, int slotId) throws SQLException {
         return submit(entryId, roomId, slotId, false);
     }
 
-    /**
-     * Day-to-day entry point ("Move a class"). If the request cannot be granted it waits; if waiting
-     * requests now form a circular wait (deadlock) it is detected and resolved automatically with an
-     * atomic multi-move, so the administrator never has to know any of this is happening.
-     */
+  
     public Map<String, Object> submit(int entryId, int roomId, int slotId, boolean autoResolve) throws SQLException {
         Map<String, Object> row = submitInternal(entryId, roomId, slotId);
         boolean resolved = false;
@@ -136,7 +120,7 @@ public class MoveService {
         return r;
     }
 
-    /** Wake up waiting requests whose blockers are gone, until nothing changes (like waking blocked processes). */
+    
     private void retryWaiting(Connection c) throws SQLException {
         boolean progress = true;
         while (progress) {
@@ -165,7 +149,7 @@ public class MoveService {
                 "all", "change", "system");
     }
 
-    // ---------------------------------------------------------------- analysis
+   
     public Map<String, Object> analyze() throws SQLException {
         try (Connection c = DBUtil.getConnection()) {
             List<Map<String, Object>> waiting = Db.query(c, "SELECT id, entry_id, target_room_id, target_slot_id FROM move_request WHERE status='WAITING' ORDER BY id");
@@ -228,7 +212,7 @@ public class MoveService {
         }
     }
 
-    // ---------------------------------------------------------------- recovery
+   
     public Map<String, Object> resolve() throws SQLException {
         synchronized (SchedulingEngine.LOCK) {
             Map<String, Object> analysis = analyze();
@@ -258,13 +242,13 @@ public class MoveService {
         }
     }
 
-    /** returns null on success, otherwise the reason it can't be done */
+    
     private String atomicMove(List<Integer> entryIds) throws SQLException {
         try (Connection c = DBUtil.getConnection()) {
             c.setAutoCommit(false);
             try {
                 Set<Integer> moving = new HashSet<>(entryIds);
-                Map<Integer, int[]> target = new LinkedHashMap<>();       // entry -> {room, slot, requestId}
+                Map<Integer, int[]> target = new LinkedHashMap<>();      
                 Map<Integer, Map<String, Object>> rows = new HashMap<>();
                 for (int id : entryIds) {
                     Map<String, Object> req = Db.one(c, "SELECT id, target_room_id, target_slot_id FROM move_request WHERE entry_id = ? AND status='WAITING' ORDER BY id DESC LIMIT 1", id);
@@ -272,12 +256,12 @@ public class MoveService {
                     target.put(id, new int[]{Db.i(req.get("target_room_id")), Db.i(req.get("target_slot_id")), Db.i(req.get("id"))});
                     rows.put(id, entry(c, id));
                 }
-                // 1. every target must be free of NON-moving entries
+                
                 for (int id : entryIds) {
                     List<Map<String, Object>> bl = blockers(c, rows.get(id), target.get(id)[0], target.get(id)[1], moving);
                     if (!bl.isEmpty()) { c.rollback(); return "target of #" + id + " is also blocked by an outside class (#" + bl.get(0).get("id") + ")"; }
                 }
-                // 2. the moving entries must not collide with each other in their final positions
+                
                 for (int a : entryIds) for (int b : entryIds) {
                     if (a >= b) continue;
                     int[] ta = target.get(a), tb = target.get(b);
@@ -289,7 +273,7 @@ public class MoveService {
                     if (ta[0] == tb[0] || shared || Db.i(rows.get(a).get("sectionId")) == Db.i(rows.get(b).get("sectionId")))
                         { c.rollback(); return "final positions of #" + a + " and #" + b + " would clash"; }
                 }
-                // 3. park everything on distinct break slots, then place for real (one transaction)
+               
                 List<Map<String, Object>> parks = Db.query(c, "SELECT id FROM time_slot WHERE is_break = 1 ORDER BY id LIMIT " + entryIds.size());
                 if (parks.size() < entryIds.size()) { c.rollback(); return "cycle too large to park"; }
                 int k = 0;
@@ -313,7 +297,7 @@ public class MoveService {
         }
     }
 
-    // ---------------------------------------------------------------- misc
+    
     public void cancel(int id) throws SQLException {
         Db.update("UPDATE move_request SET status='CANCELLED' WHERE id = ? AND status='WAITING'", id);
     }
@@ -326,7 +310,7 @@ public class MoveService {
                 "JOIN time_slot ts ON ts.id = mr.target_slot_id ORDER BY mr.id DESC LIMIT 15");
     }
 
-    /** Builds a ready-made circular wait: two classes in the same period each want the other's room. */
+   
     public Map<String, Object> demo() throws SQLException {
         Map<String, Object> pair;
         try (Connection c = DBUtil.getConnection()) {
