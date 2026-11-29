@@ -8,10 +8,7 @@ import javax.servlet.annotation.WebServlet;
 import java.sql.Connection;
 import java.util.*;
 
-/**
- * /api/subjects  - a subject belongs to a course + year, has a primary faculty, a number of periods per week,
- * and (for practicals) any number of EXTRA faculty who must all be free for the lab session.
- */
+
 @WebServlet({"/api/subjects", "/api/subjects/*"})
 public class SubjectServlet extends ApiServlet {
 
