@@ -9,20 +9,11 @@ import java.sql.Statement;
 import java.util.*;
 import java.util.function.Consumer;
 
-/**
- * Runs every time the app starts. Idempotent: it only creates / adds what is missing,
- * so a brand-new MySQL, the old schema from earlier versions, and an already-upgraded
- * database all end up with exactly the same final structure.
- *
- *   1. CREATE DATABASE + CREATE TABLE IF NOT EXISTS   (fresh install)
- *   2. ALTER TABLE ... ADD COLUMN when a column is missing   (old install)
- *   3. static data: time slots incl. fixed break/lunch rows, base login accounts
- *   4. demo data: courses, years 2-3, sections, subjects ... only ONCE (flag in app_meta)
- */
+
 public class SchemaMigrator {
 
     private static final String[] DAYS = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-    // GEU college day: 8 teaching periods + short breaks, lunch and the open elective period (never allocated)
+    
     static final String[][] PERIODS = {
             {"08:00", "09:00"}, {"09:00", "09:55"}, {"09:55", "10:50"}, {"11:10", "12:05"},
             {"13:55", "14:50"}, {"15:10", "16:05"}, {"16:05", "17:00"}, {"17:00", "17:55"}};
@@ -53,7 +44,7 @@ public class SchemaMigrator {
         }
     }
 
-    // ------------------------------------------------------------------ DDL
+    
     private static void createTables(Connection c) throws SQLException {
         String[] ddl = {
             "CREATE TABLE IF NOT EXISTS app_meta (k VARCHAR(40) PRIMARY KEY, v VARCHAR(100))",
@@ -128,7 +119,7 @@ public class SchemaMigrator {
         }
     }
 
-    // ------------------------------------------------------- old -> new columns
+   
     private static boolean hasColumn(Connection c, String table, String col) throws SQLException {
         return Db.i(Db.one(c, "SELECT COUNT(*) AS n FROM information_schema.columns " +
                 "WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?", table, col).get("n")) > 0;
@@ -143,7 +134,7 @@ public class SchemaMigrator {
     private static void tryExec(Connection c, String sql) {
         try (Statement st = c.createStatement()) {
             st.execute(sql);
-        } catch (SQLException ignored) { /* constraint already exists etc. */ }
+        } catch (SQLException ignored) { }
     }
 
     private static void upgradeOldTables(Connection c, Consumer<String> log) throws SQLException {
@@ -159,7 +150,7 @@ public class SchemaMigrator {
         } catch (SQLException e) {
             log.accept("[Schema] WARNING: could not add Saturday to time_slot.day: " + e.getMessage());
         }
-        tryExec(c, "DELETE FROM time_slot WHERE day = ''");   // rows written while the column could not yet hold 'Sat'
+        tryExec(c, "DELETE FROM time_slot WHERE day = ''");   
 
 
         if (addColumn(c, "subject", "course_id", "course_id INT NULL"))
@@ -177,11 +168,10 @@ public class SchemaMigrator {
         addColumn(c, "section", "works_saturday", "works_saturday TINYINT(1) NOT NULL DEFAULT 0");
         addColumn(c, "subject", "joint_group", "joint_group VARCHAR(60) NULL");
         addColumn(c, "users", "faculty_id", "faculty_id INT NULL");
-        // a teacher login is linked to its faculty record by id; older logins are linked by name once
+        
         tryExec(c, "UPDATE users u JOIN faculty f ON f.name = u.name SET u.faculty_id = f.id WHERE u.role = 'faculty' AND u.faculty_id IS NULL");
         addColumn(c, "timetable_entry", "joint_id", "joint_id INT NOT NULL DEFAULT 0");
-        // joint classes: several sections share ONE room/teacher in the same period. Two ordinary classes (joint_id = 0)
-        // are still refused by the database; only rows of the same joint class (same joint_id) may share a room/teacher/period.
+        
         if (Db.one(c, "SELECT 1 AS x FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = 'timetable_entry' " +
                 "AND index_name = 'uq_room_slot' AND column_name = 'joint_id'") == null) {
             tryExec(c, "ALTER TABLE timetable_entry ADD UNIQUE KEY uq_room_slot_j (room_id, time_slot_id, joint_id)");
@@ -191,7 +181,7 @@ public class SchemaMigrator {
         }
     }
 
-    // ----------------------------------------------------------- static rows
+    
     static void seedStatic(Connection c) throws SQLException {
         for (String d : DAYS) {
             for (String[] p : PERIODS)
@@ -199,7 +189,7 @@ public class SchemaMigrator {
             for (String[] b : BREAKS)
                 Db.update(c, "INSERT IGNORE INTO time_slot(day,start_time,end_time,is_break,label) VALUES (?,?,?,1,?)", d, b[0], b[1], b[2]);
         }
-        // the four team admins + two original demo logins
+       
         String[][] users = {
                 {"admin1", "Mohit Singh", "admin123", "admin"}, {"admin2", "Saksham Pant", "admin123", "admin"},
                 {"admin3", "Jatin Singh", "admin123", "admin"}, {"admin4", "Vedika Sharma", "admin123", "admin"},
@@ -208,7 +198,7 @@ public class SchemaMigrator {
             Db.update(c, "INSERT IGNORE INTO users(id,name,password,role) VALUES (?,?,?,?)", u[0], u[1], u[2], u[3]);
     }
 
-    // ------------------------------------------------------------- demo data
+    
     private static Integer id(Connection c, String sql, Object... p) throws SQLException {
         Map<String, Object> r = Db.one(c, sql, p);
         return r == null ? null : Db.i(r.get("id"));
@@ -221,13 +211,13 @@ public class SchemaMigrator {
     }
 
     private static void seedDemo(Connection c, Consumer<String> log) throws SQLException {
-        // 1. courses
+       
         Object[][] courses = {{"B.Tech CSE", 4}, {"BCA", 3}, {"B.Sc (Computer Science)", 3}};
         for (Object[] co : courses)
             Db.update(c, "INSERT IGNORE INTO course(name,duration_years) VALUES (?,?)", co[0], co[1]);
         Integer btech = id(c, "SELECT id FROM course WHERE name = ?", "B.Tech CSE");
 
-        // 2. data from older versions had no course/year: attach it to B.Tech CSE
+       
         if (btech != null) {
             for (Map<String, Object> s : Db.query(c, "SELECT id, name FROM section WHERE course_id IS NULL")) {
                 String n = Db.s(s.get("name"));
@@ -237,7 +227,7 @@ public class SchemaMigrator {
             Db.update(c, "UPDATE subject SET course_id = ?, `year` = 3 WHERE course_id IS NULL", btech);
         }
 
-        // 3. rooms and faculty
+       
         Object[][] rooms = {{"R101", "Lecture", 60}, {"R102", "Lecture", 60}, {"R103", "Lecture", 60},
                 {"R104", "Lecture", 70}, {"R105", "Lecture", 70}, {"R106", "Lecture", 80},
                 {"Lab-1", "Lab", 30}, {"Lab-2", "Lab", 30}, {"Lab-3", "Lab", 30}};
@@ -247,7 +237,7 @@ public class SchemaMigrator {
                 "Prof. K. Rawat", "Dr. S. Bisht", "Prof. A. Negi", "Dr. V. Thapliyal", "Prof. R. Bhatt", "Dr. L. Pandey", "Prof. D. Rana"};
         for (String f : fac) ensureFaculty(c, f);
 
-        // 4. sections (years 2 and 3 only, as requested)
+        
         Object[][] sections = {
                 {"CSE-2A", "B.Tech CSE", 2, 60}, {"CSE-2B", "B.Tech CSE", 2, 60},
                 {"CSE-3A", "B.Tech CSE", 3, 60}, {"CSE-3B", "B.Tech CSE", 3, 60},
@@ -258,7 +248,7 @@ public class SchemaMigrator {
             Db.update(c, "INSERT IGNORE INTO section(name,course_id,`year`,strength) VALUES (?,?,?,?)", s[0], cid, s[2], s[3]);
         }
 
-        // 5. subjects:  name | faculty | lab | course | year | periods per week | extra faculty (practicals)
+       
         String[][] subjects = {
                 {"Data Structures", "Dr. P. Sharma", "0", "B.Tech CSE", "2", "3", ""},
                 {"Discrete Mathematics", "Prof. M. Gupta", "0", "B.Tech CSE", "2", "3", ""},
@@ -301,7 +291,7 @@ public class SchemaMigrator {
             }
         }
 
-        // 6. extra demo logins
+        
         Integer cse3a = id(c, "SELECT id FROM section WHERE name = 'CSE-3A'");
         Integer cse2a = id(c, "SELECT id FROM section WHERE name = 'CSE-2A'");
         Integer bca3a = id(c, "SELECT id FROM section WHERE name = 'BCA-3A'");
