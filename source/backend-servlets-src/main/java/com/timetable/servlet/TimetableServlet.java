@@ -8,13 +8,7 @@ import com.timetable.util.Db;
 import javax.servlet.annotation.WebServlet;
 import java.util.*;
 
-/**
- *  GET    /api/timetable?sectionId=&facultyId=&courseId=&year=   list entries
- *  POST   /api/timetable/entry      manual booking (conflict check + suggested alternative)
- *  DELETE /api/timetable/entry/{id} remove a class (both halves of a practical)
- *  POST   /api/timetable/generate   {sectionId} | {sectionIds:[..]} | {courseId, year}
- *  POST   /api/timetable/move       {entryId, roomId, timeslotId}  move a lecture to another room/period
- */
+
 @WebServlet({"/api/timetable", "/api/timetable/*"})
 public class TimetableServlet extends ApiServlet {
 
@@ -54,7 +48,7 @@ public class TimetableServlet extends ApiServlet {
             slot.put("time", m.remove("slotStart") + "-" + m.remove("slotEnd"));
             m.put("slot", slot);
         }
-        if (facultyId != null || roomId != null) {                 // a joint class is one period for a teacher / room: show it once ("A + B")
+        if (facultyId != null || roomId != null) {                
             Map<String, Map<String, Object>> seen = new LinkedHashMap<>();
             List<Map<String, Object>> merged = new ArrayList<>();
             for (Map<String, Object> m : rows) {
